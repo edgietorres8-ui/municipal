@@ -1,0 +1,157 @@
+MIGRATION INSTRUCTIONS FOR ATTACHMENT FEATURE
+==============================================
+
+This directory contains Django migrations for the MSRRMS project.
+
+TO CREATE THE ATTACHMENT FEATURE:
+=================================
+
+1. Create the migration:
+   python manage.py makemigrations supply
+
+   This will create a new file in this directory, e.g.:
+   0004_supplyrequestattachment.py
+
+2. Review the migration:
+   cat 0004_supplyrequestattachment.py
+
+   It should contain:
+   - CreateModel for SupplyRequestAttachment
+   - Fields: request, attachment_type, file, original_filename, file_size, 
+             uploaded_by, uploaded_at, description
+   - Indexes on (request, attachment_type) and uploaded_at
+
+3. Apply the migration:
+   python manage.py migrate
+
+   This will:
+   - Create the supply_supplyrequestattachment table
+   - Add foreign keys to supply_supplyrequest and auth_user
+   - Create database indexes
+
+4. Verify the migration:
+   python manage.py showmigrations supply
+
+   Output should show all migrations as "checked":
+   [X] 0001_initial
+   [X] 0002_...
+   [X] 0003_...
+   [X] 0004_supplyrequestattachment
+
+
+WHAT THE MIGRATION DOES:
+=======================
+
+Creates table: supply_supplyrequestattachment
+
+Columns:
+- id (BIGINT PRIMARY KEY AUTO_INCREMENT)
+- request_id (BIGINT, FOREIGN KEY to supply_supplyrequest)
+- attachment_type (VARCHAR 20)
+- file (VARCHAR 100) - path to file
+- original_filename (VARCHAR 255)
+- file_size (INT)
+- uploaded_by_id (INT, FOREIGN KEY to auth_user)
+- uploaded_at (DATETIME AUTO_NOW_ADD)
+- description (LONGTEXT)
+
+Indexes:
+- PRIMARY KEY (id)
+- FOREIGN KEY request_id → supply_supplyrequest.id
+- FOREIGN KEY uploaded_by_id → auth_user.id
+- INDEX (request_id, attachment_type)
+- INDEX (uploaded_at)
+
+
+ROLLBACK (IF NEEDED):
+====================
+
+To rollback this migration:
+
+python manage.py migrate supply 0003_previous_migration_name
+
+This will:
+- Drop the supply_supplyrequestattachment table
+- Revert the database to the previous state
+
+
+TROUBLESHOOTING:
+================
+
+Q: Migration says "No changes detected"
+A: Models are correct, but migrations haven't been created yet.
+   Try: python manage.py makemigrations --empty supply --name create_attachments
+   Then edit the generated file manually with the model changes.
+
+Q: "django.db.utils.OperationalError: table doesn't exist"
+A: Migrations created but not applied. Run: python manage.py migrate
+
+Q: "Column specified twice" or similar error
+A: Check for duplicate field definitions in models.py
+
+
+VERIFICATION:
+=============
+
+After migration, verify in Django shell:
+
+python manage.py shell
+
+>>> from supply.models import SupplyRequestAttachment
+>>> SupplyRequestAttachment.objects.count()
+0  # Should be 0 initially
+
+>>> # Try creating an attachment (use existing request)
+>>> from supply.models import SupplyRequest
+>>> from django.contrib.auth.models import User
+>>> req = SupplyRequest.objects.first()
+>>> user = User.objects.first()
+
+>>> att = SupplyRequestAttachment.objects.create(
+...     request=req,
+...     attachment_type='PO',
+...     file='test.pdf',
+...     original_filename='test.pdf',
+...     file_size=1024,
+...     uploaded_by=user
+... )
+>>> print(att)
+REQ-20240115-ABC12345 - PO - test.pdf
+
+
+PRODUCTION DEPLOYMENT:
+======================
+
+1. Backup database first:
+   mysqldump -u user -p database > backup.sql
+
+2. Run migrations:
+   python manage.py migrate
+
+3. Create media directory:
+   mkdir -p media/supply_request_attachments
+   chmod 755 media/
+
+4. Test upload functionality
+
+5. Monitor for errors in logs
+
+
+NEXT STEPS:
+===========
+
+After migration:
+
+1. Run: python manage.py runserver
+
+2. Test upload:
+   - Go to /requests/1/ (or any request)
+   - Click "Upload Attachment"
+   - Upload a PDF file
+   - Verify it appears in attachments list
+   - Download and verify file
+
+3. Check media folder:
+   ls -R media/supply_request_attachments/
+
+4. Check audit logs for upload action
